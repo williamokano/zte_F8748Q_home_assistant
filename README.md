@@ -59,8 +59,9 @@ on again from there.
 - Switching takes a few seconds, because the result is read back from the router.
 - After a refused login, Home Assistant stops trying and asks for the password, because
   the router locks after repeated failures.
-- Another integration that logs in to the same router can end this one's session. The next
-  refresh recovers.
+- Any other login to the router, such as from a browser or another tool, ends Home Assistant's
+  session. It then starts over, up to 3 times. If that fails too, the switches are unavailable
+  until the next refresh.
 
 ## Guest WiFi
 

@@ -2,7 +2,7 @@
 
 from xml.etree import ElementTree
 
-from .models import RouterError
+from .models import RouterError, SessionLost
 
 # Object name to its instances, each a map of fields.
 type Objects = dict[str, list[dict[str, str]]]
@@ -13,7 +13,7 @@ def parse_xml(text: str) -> ElementTree.Element:
     try:
         return ElementTree.fromstring(text)
     except ElementTree.ParseError as err:
-        raise RouterError("the router did not return XML (was the session ended by another login?)") from err
+        raise SessionLost("the router ended the session, probably because of another login") from err
 
 
 def parse_objects(text: str) -> Objects:

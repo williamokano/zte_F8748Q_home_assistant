@@ -100,9 +100,31 @@ async def test_locked_router(client: Client, router: FakeRouter) -> None:
 
 async def test_logout_after_error(client: Client, router: FakeRouter) -> None:
     router.broken_page = True
-    with pytest.raises(RouterError, match="no session token"):
+    with pytest.raises(RouterError, match="ended the session"):
         await client.fetch()
     assert not router.logged_in
+
+
+@pytest.mark.parametrize("page", [1, 2, 3])
+async def test_switch_after_lost_session(client: Client, router: FakeRouter, page: int) -> None:
+    """Pages 1 and 2 are opened before the change is sent, and page 3 after it."""
+    router.lose_session_at = [page]
+    assert (await client.set_enabled("AP3", True))["AP3"].enabled
+    assert len(router.writes) == 1  # never sent twice
+    assert router.logins == 2
+
+
+async def test_fetch_after_two_lost_sessions(client: Client, router: FakeRouter) -> None:
+    router.lose_session_at = [1, 2]
+    assert (await client.fetch()).networks
+    assert router.logins == 3
+
+
+async def test_gives_up_after_three_lost_sessions(client: Client, router: FakeRouter) -> None:
+    router.broken_page = True
+    with pytest.raises(RouterError, match="ended the session"):
+        await client.fetch()
+    assert router.logins == 3
 
 
 async def test_unreachable(http: aiohttp.ClientSession) -> None:

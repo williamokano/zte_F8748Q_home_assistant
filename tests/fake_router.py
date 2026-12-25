@@ -53,6 +53,8 @@ class FakeRouter:
         self.ignore_writes = False
         self.fail_reads_after_write = False
         self.broken_page = False  # login works, but pages have no token
+        self.lose_session_at: list[int] = []  # numbers of page requests at which another login happens
+        self.pages = 0
         self.logged_in = False
         self.logins = 0  # attempts
         self.writes: list[dict[str, str]] = []
@@ -91,8 +93,12 @@ class FakeRouter:
         if tag == "logout_entry":
             self.logged_in = False
             return web.Response()
+        if kind == "menuView":
+            self.pages += 1
+            if self.pages in self.lose_session_at:
+                self.logged_in = False
         if not self.logged_in or (self.broken_page and kind == "menuView"):
-            return web.Response(text="<html>login<br></html>")
+            return web.Response(text="<html><title>404 Not Found</title><br></html>")
         if kind == "menuView":
             token = "".join(f"\\x{b:02x}" for b in TOKEN.encode())
             return web.Response(text=f'_sessionTmpToken = "{token}";')

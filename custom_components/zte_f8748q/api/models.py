@@ -11,6 +11,10 @@ class CannotConnect(RouterError):
     """The router can't be reached."""
 
 
+class SessionLost(RouterError):
+    """The router ended the session, which any other login causes."""
+
+
 class LoginRejected(RouterError):
     """The router refused the user name or password."""
 

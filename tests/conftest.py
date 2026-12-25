@@ -23,6 +23,7 @@ from .fake_router import PASSWORD, USERNAME, FakeRouter
 @pytest.fixture(autouse=True)
 def _integration(enable_custom_integrations: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Client, "confirm_interval", 0)
+    monkeypatch.setattr(Client, "session_interval", 0)
 
 
 @pytest.fixture(scope="session")

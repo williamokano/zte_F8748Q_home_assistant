@@ -106,6 +106,15 @@ async def test_failed_switch(hass: HomeAssistant, router: FakeRouter, entry: Moc
     assert hass.states.get(GUEST).state == "off"
 
 
+async def test_switch_while_someone_else_logs_in(
+    hass: HomeAssistant, router: FakeRouter, entry: MockConfigEntry
+) -> None:
+    await setup(hass, entry)
+    router.lose_session_at = [router.pages + 1]
+    await switch(hass, "turn_on")
+    assert hass.states.get(GUEST).state == "on"
+
+
 async def test_unselected_network_is_refused(
     hass: HomeAssistant, router: FakeRouter, entry: MockConfigEntry
 ) -> None:

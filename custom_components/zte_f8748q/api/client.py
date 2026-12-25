@@ -9,7 +9,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from typing import Any
@@ -20,7 +20,16 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from yarl import URL
 
 from .crypto import find_public_key, sign
-from .models import CannotConnect, Device, LoginRejected, Network, RouterError, RouterLocked, Snapshot
+from .models import (
+    CannotConnect,
+    Device,
+    LoginRejected,
+    Network,
+    RouterError,
+    RouterLocked,
+    SessionLost,
+    Snapshot,
+)
 from .parser import Objects, find, parse_objects, parse_xml
 
 _LOGGER = logging.getLogger(__name__)
@@ -28,6 +37,7 @@ _LOGGER = logging.getLogger(__name__)
 _TIMEOUT = aiohttp.ClientTimeout(total=30)
 _LOGOUT_TIMEOUT = 10
 _CONFIRM_ATTEMPTS = 5
+_SESSION_ATTEMPTS = 3
 
 _PREFIX = "DEV.WIFI."
 _WIFI_PAGE = "wlanBasic"
@@ -52,13 +62,15 @@ class Client:
     """Reads and switches the router's WiFi networks.
 
     Every call is one session: it logs in, which ends any other session in the
-    router's web pages, and logs out. Calls wait for each other.
+    router's web pages, and logs out. Calls wait for each other. If another login
+    ends the session, the call starts over with a new one, a few times.
 
     The HTTP session must belong to this client only, accept cookies from IP
     addresses and not verify the certificate, which is self-signed.
     """
 
     confirm_interval = 2.0  # seconds
+    session_interval = 2.0
 
     def __init__(self, http: aiohttp.ClientSession, host: str, username: str, password: str) -> None:
         self._http = http
@@ -70,13 +82,28 @@ class Client:
 
     async def fetch(self) -> Snapshot:
         """Read the device and all networks."""
-        async with self._session() as session:
+
+        async def read(session: _Session) -> Snapshot:
             return Snapshot(await session.device(), await session.networks())
+
+        return await self._run(read)
 
     async def set_enabled(self, slot: str, enabled: bool) -> dict[str, Network]:
         """Turn a network on or off, and return all networks once that is visible."""
-        async with self._session() as session:
-            return await session.set_enabled(slot, enabled, self.confirm_interval)
+        # Starting over is safe: it reads the state first, and only sends what is still needed.
+        return await self._run(lambda session: session.set_enabled(slot, enabled, self.confirm_interval))
+
+    async def _run[T](self, call: Callable[[_Session], Awaitable[T]]) -> T:
+        for attempt in range(1, _SESSION_ATTEMPTS + 1):
+            try:
+                async with self._session() as session:
+                    return await call(session)
+            except SessionLost as err:
+                if attempt == _SESSION_ATTEMPTS:
+                    raise
+                _LOGGER.debug("Attempt %d: %s", attempt, err)
+            await asyncio.sleep(self.session_interval)
+        raise AssertionError("unreachable")
 
     @asynccontextmanager
     async def _session(self) -> AsyncIterator[_Session]:
@@ -196,6 +223,8 @@ class _Session:
                 networks = await self.networks()
                 if networks.get(slot) == want:
                     return networks
+            except SessionLost:
+                raise
             except RouterError as err:
                 error = err
             _LOGGER.debug("Change of %s not visible yet, attempt %d: %s", slot, attempt, error)
@@ -209,7 +238,7 @@ class _Session:
         """Open a page, so that the router serves its data, and return its token."""
         page = await self._get("menuView", view, [("Menu3Location", "0")])
         if (match := _TOKEN.search(page)) is None:
-            raise RouterError(f"page {view} has no session token (was the session ended by another login?)")
+            raise SessionLost("the router ended the session, probably because of another login")
         return bytes.fromhex(match[1].replace("\\x", "")).decode()
 
     async def _read(self, tag: str) -> Objects:
