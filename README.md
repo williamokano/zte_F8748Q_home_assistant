@@ -52,10 +52,12 @@ on again from there.
 
 ## Good to know
 
-- **The router serves only one user at a time.** While someone is logged in to its web page
-  from another device, Home Assistant gets no access. Its switches then keep the last known
-  state, and switching fails with a message. Log out of the web page when you are done.
-  From the same device, a new login ends the older session instead.
+- **The router serves only one user at a time.** A switch takes over: if someone is logged in to
+  the router's web page, they are logged out and lose what they haven't saved. This also applies
+  when an automation uses the switch.
+- Regular reading never logs anyone out. While the router is in use, the switches keep the last
+  known state, and Home Assistant tries again after 1, 2, 4 and more minutes, up to the normal
+  interval. From the same device, a new login always ends the older session.
 - Home Assistant reads the router when it starts, after every switch, and every 30 minutes to
   find changes made elsewhere. Change the interval with **Configure**, or set it to `0` to turn it
   off. To read it at any other time, use the action `homeassistant.update_entity`.

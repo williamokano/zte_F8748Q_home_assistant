@@ -8,7 +8,14 @@ import aiohttp
 import pytest
 from pytest_socket import SocketConnectBlockedError
 
-from custom_components.zte_f8748q.api import CannotConnect, Client, LoginRejected, RouterError, RouterLocked
+from custom_components.zte_f8748q.api import (
+    CannotConnect,
+    Client,
+    LoginRejected,
+    RouterError,
+    RouterLocked,
+    SessionLost,
+)
 
 from .fake_router import CHALLENGE, PASSWORD, TOKEN, USERNAME, FakeRouter
 
@@ -125,6 +132,29 @@ async def test_gives_up_after_three_lost_sessions(client: Client, router: FakeRo
     with pytest.raises(RouterError, match="someone else"):
         await client.fetch()
     assert router.logins == 3
+
+
+async def test_switch_takes_over(client: Client, router: FakeRouter) -> None:
+    router.in_use = True
+    assert (await client.set_enabled("AP3", True))["AP3"].enabled
+    assert (router.takeovers, router.logins, len(router.writes)) == (1, 1, 1)
+    await client.set_enabled("AP3", False)  # nobody to take over from
+    assert router.takeovers == 1
+
+
+async def test_reading_never_takes_over(client: Client, router: FakeRouter) -> None:
+    router.in_use = True
+    with pytest.raises(SessionLost):
+        await client.fetch()
+    assert router.takeovers == 0
+
+
+async def test_refused_takeover(client: Client, router: FakeRouter) -> None:
+    router.in_use = router.refuse_takeover = True
+    with pytest.raises(SessionLost):
+        await client.set_enabled("AP3", True)
+    assert router.logins == 3
+    assert router.writes == []
 
 
 async def test_unreachable(http: aiohttp.ClientSession) -> None:

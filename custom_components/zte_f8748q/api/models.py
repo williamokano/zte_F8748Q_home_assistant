@@ -15,7 +15,8 @@ class SessionLost(RouterError):
     """The router serves no pages to this session, because of another login.
 
     A login from the same address ends the older session. While another address is
-    logged in, the router accepts the login, but only serves that other session.
+    logged in, the router accepts the login, but only serves that other session,
+    until the new one takes over. A session that was refused stays refused.
     """
 
 

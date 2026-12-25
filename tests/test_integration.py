@@ -121,12 +121,34 @@ async def test_router_in_use(hass: HomeAssistant, router: FakeRouter, entry: Moc
     await poll(hass, router)
     assert router.logins > 1
     assert hass.states.get(GUEST).state == "off"
+    assert router.takeovers == 0
+
+    router.refuse_takeover = True
     with pytest.raises(HomeAssistantError, match="someone else is logged in"):
         await switch(hass, "turn_on")
     assert hass.states.get(GUEST).state == "off"
-    router.in_use = False
+
+    router.refuse_takeover = False
     await switch(hass, "turn_on")
     assert hass.states.get(GUEST).state == "on"
+
+
+async def test_polls_sooner_after_router_was_in_use(
+    hass: HomeAssistant, router: FakeRouter, entry: MockConfigEntry
+) -> None:
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    router.in_use = True
+    waits = []
+    for _ in range(7):
+        await coordinator.async_refresh()
+        waits.append(coordinator.update_interval.total_seconds() / 60)
+    assert waits == [1, 2, 4, 8, 16, 30, 30]
+    router.in_use = False
+    router.ap("AP3")["Enable"] = "1"
+    await poll(hass, router)
+    assert hass.states.get(GUEST).state == "on"
+    assert coordinator.update_interval == timedelta(minutes=30)
 
 
 async def test_without_polling(hass: HomeAssistant, router: FakeRouter, entry: MockConfigEntry) -> None:

@@ -46,6 +46,9 @@ _RADIO_ENDPOINT = "wlan_wlanbasicadconf_lua.lua"
 
 _TOKEN = re.compile(r'_sessionTmpToken\s*=\s*"((?:\\x[0-9a-fA-F]{2})+)"')
 
+# In the page that a login gets while another address is logged in: the session to end.
+_OTHER_SESSION = re.compile(r'name="preempt_sessid"\s+value="?([0-9A-Za-z]+)')
+
 # The slots that MLO controls, by the value of MLOSSID.
 _MLO_SLOTS = {
     "1": ("AP5", "AP9"),
@@ -61,9 +64,10 @@ type _Fields = Sequence[tuple[str, str]]
 class Client:
     """Reads and switches the router's WiFi networks.
 
-    Every call is one session: it logs in, which ends any other session in the
-    router's web pages, and logs out. Calls wait for each other. If another login
-    ends the session, the call starts over with a new one, a few times.
+    Every call is one session: it logs in and logs out. Calls wait for each other.
+    The router serves one user at a time. If it is someone else, reading fails with
+    SessionLost, while switching ends the other session. If the session is lost, the
+    call starts over with a new one, a few times.
 
     The HTTP session must belong to this client only, accept cookies from IP
     addresses and not verify the certificate, which is self-signed.
@@ -91,12 +95,16 @@ class Client:
     async def set_enabled(self, slot: str, enabled: bool) -> dict[str, Network]:
         """Turn a network on or off, and return all networks once that is visible."""
         # Starting over is safe: it reads the state first, and only sends what is still needed.
-        return await self._run(lambda session: session.set_enabled(slot, enabled, self.confirm_interval))
+        return await self._run(
+            lambda session: session.set_enabled(slot, enabled, self.confirm_interval), take_over=True
+        )
 
-    async def _run[T](self, call: Callable[[_Session], Awaitable[T]]) -> T:
+    async def _run[T](self, call: Callable[[_Session], Awaitable[T]], *, take_over: bool = False) -> T:
         for attempt in range(1, _SESSION_ATTEMPTS + 1):
             try:
                 async with self._session() as session:
+                    if take_over:
+                        await session.take_over()
                     return await call(session)
             except SessionLost as err:
                 if attempt == _SESSION_ATTEMPTS:
@@ -159,6 +167,19 @@ class _Session:
                 result.get("loginErrMsg") or result.get("promptMsg") or "the router refused the login"
             )
         _LOGGER.debug("Logged in")
+
+    async def take_over(self) -> None:
+        """End the session of another address, if there is one, as the router's page offers."""
+        if (other := _OTHER_SESSION.search(await self._request("GET", []))) is None:
+            return
+        _LOGGER.info("Ending the session of another user of the router")
+        reply = await self._request(
+            "POST",
+            _query("loginData", "login_preempt"),
+            _encode([("preempt_sessid", other[1]), ("action", "preempt")]),
+        )
+        if not _parse_json(reply).get("login_need_refresh"):
+            raise SessionLost("the router did not end the session of another user")
 
     async def logout(self) -> None:
         """Log out. A failure is harmless: the router ends the session by itself."""

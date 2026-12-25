@@ -17,6 +17,7 @@ USERNAME = "admin"
 PASSWORD = "secret"
 TOKEN = "FakeTokenForTestsOnly123"
 CHALLENGE = "81726354"
+OTHER_SESSION = "0123456789abcdef" * 4
 
 
 def _ap(n: int, radio: str, ssid: str, enable: str, security: str) -> dict[str, str]:
@@ -53,6 +54,8 @@ class FakeRouter:
         self.ignore_writes = False
         self.fail_reads_after_write = False
         self.in_use = False  # by another device: login works, but pages are refused
+        self.refuse_takeover = False
+        self.takeovers = 0
         self.down = False
         self.lose_session_at: list[int] = []  # numbers of page requests at which another login happens
         self.pages = 0
@@ -75,7 +78,12 @@ class FakeRouter:
         if kind is None:
             pem = self.key.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
             text = pem.decode().strip().replace("\n", "\\n")
-            response = web.Response(text=f'<script>var pubKey = "{text}";</script>')
+            page = f'<script>var pubKey = "{text}";</script>'
+            if self.logged_in and self.in_use:
+                page += (
+                    f'<input type="radio" id="radio1" name="preempt_sessid" value={OTHER_SESSION} checked/>'
+                )
+            response = web.Response(text=page)
             response.set_cookie("SID", "fake")
             return response
         if request.cookies.get("SID") != "fake":
@@ -93,6 +101,12 @@ class FakeRouter:
                 self.problems.append("two sessions at once")
             self.logged_in = True
             return web.json_response({"login_need_refresh": True})
+        if tag == "login_preempt":
+            if form != {"preempt_sessid": OTHER_SESSION, "action": "preempt"} or not self.in_use:
+                self.problems.append(f"bad takeover {body}")
+            self.takeovers += 1
+            self.in_use = self.refuse_takeover
+            return web.json_response({"login_need_refresh": not self.refuse_takeover})
         if tag == "logout_entry":
             self.logged_in = False
             return web.Response()
