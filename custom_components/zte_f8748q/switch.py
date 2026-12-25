@@ -52,8 +52,13 @@ class NetworkSwitch(CoordinatorEntity[ZteCoordinator], SwitchEntity):
 
     @property
     def available(self) -> bool:
-        """Whether the router still has this network."""
-        return super().available and self._network is not None
+        """Whether the router still has this network.
+
+        Without polling, nothing would make the switch available again after an error,
+        so it keeps the last known state.
+        """
+        polling = self.coordinator.update_interval is not None
+        return (super().available or not polling) and self._network is not None
 
     @property
     def name(self) -> str:

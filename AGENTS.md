@@ -19,7 +19,9 @@ It is someone's working internet connection.
 
 - Ask the owner before anything that logs in to it, and again before each change.
 - Never send a refused login again: the router locks. `Client` guards this.
-- Every login ends the session in the web pages, so do all work of a refresh in one.
+- It serves one user at a time. From the same address, a new login ends the older session. While
+  another address is logged in, a login is accepted but every page is refused. So log in rarely,
+  do all work of a refresh in one session, and always log out.
 - Tests must only connect to `127.0.0.1`. `test_real_networks_are_blocked` guards this.
 - The fake router only repeats what was seen on the real one. Change the fake first when the
   real one behaves differently.

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connect to the router",
-        "description": "Use the login of the router's web page. Every time Home Assistant logs in, the router ends any open session in its web page.",
+        "description": "Use the login of the router's web page. Log out of that page first: the router serves only one user at a time.",
         "data": {
           "host": "Address",
           "username": "User name",
@@ -31,7 +31,7 @@
       "invalid_auth": "The router refused the user name or password. It locks after repeated failures.",
       "locked": "The router refuses logins for now, after too many failed ones. Wait a few minutes.",
       "no_networks": "Select at least one network.",
-      "unexpected_answer": "The router gave an unexpected answer. It may be another model or firmware. The log has details."
+      "unexpected_answer": "The router gave an unexpected answer. Someone else may be logged in to it, or it is another model or firmware. The log has details."
     },
     "abort": {
       "already_configured": "This router is already set up.",
@@ -41,10 +41,14 @@
   "options": {
     "step": {
       "init": {
-        "title": "Choose the networks",
+        "title": "Networks and polling",
         "description": "Home Assistant can only turn the networks you select here on and off. The switches of the others are removed.",
         "data": {
-          "networks": "Networks"
+          "networks": "Networks",
+          "poll_interval": "Read the router every"
+        },
+        "data_description": {
+          "poll_interval": "0 turns this off. The router is always read at the start and after a switch. In between, this only finds changes made outside Home Assistant."
         }
       }
     },

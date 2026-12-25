@@ -8,7 +8,9 @@
 - [x] HACS action passes
 - [x] Live switch check on AP3: off, on, and off during another login (all restored)
 - [x] Installed on HAOS and reads the router
-- [ ] Switch and restart on HAOS, with the lost session fix
+- [x] Restart on HAOS keeps the switch and its state
+- [x] Polling every 30 minutes, configurable or off, and the last state is kept while the router is in use
+- [ ] Switch on and off on HAOS with that version
 - [ ] Release `v0.1.0` (only when asked)
 
 ## Changes from the plan
@@ -18,6 +20,7 @@
 
 ## Learned on the real router
 
-- Any other login silently ends the session. The next page is then a "404 Not Found" page with
-  status 200 and no token. The client starts over with a new session.
-- [ ] Unknown: what logged in at the same moment as the first switch on HAOS
+- It serves one user at a time, and a refused page is a "404 Not Found" page with status 200.
+  From the same address, a new login ends the older session. From another address, the login is
+  accepted, but only the older session gets pages until it logs out. Seen with HAOS and a computer.
+- [ ] Unknown: how long an abandoned session blocks others

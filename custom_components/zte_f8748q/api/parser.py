@@ -13,7 +13,7 @@ def parse_xml(text: str) -> ElementTree.Element:
     try:
         return ElementTree.fromstring(text)
     except ElementTree.ParseError as err:
-        raise SessionLost("the router ended the session, probably because of another login") from err
+        raise SessionLost("the router gave no access, probably because someone else is logged in") from err
 
 
 def parse_objects(text: str) -> Objects:

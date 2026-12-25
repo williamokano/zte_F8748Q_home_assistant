@@ -30,7 +30,7 @@ async def switch(hass: HomeAssistant, action: str) -> None:
 
 
 async def poll(hass: HomeAssistant, router: FakeRouter) -> None:
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=6))
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=31))
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
@@ -54,10 +54,10 @@ async def test_setup_flow(hass: HomeAssistant, router: FakeRouter) -> None:
     assert result["errors"] == {"base": "locked"}
     router.locked = 0
 
-    router.broken_page = True
+    router.in_use = True
     result = await flow.async_configure(result["flow_id"], {**login, "password": PASSWORD})
     assert result["errors"] == {"base": "unexpected_answer"}
-    router.broken_page = False
+    router.in_use = False
 
     result = await flow.async_configure(result["flow_id"], {**login, "password": PASSWORD})
     assert result["step_id"] == "networks"
@@ -115,6 +115,38 @@ async def test_switch_while_someone_else_logs_in(
     assert hass.states.get(GUEST).state == "on"
 
 
+async def test_router_in_use(hass: HomeAssistant, router: FakeRouter, entry: MockConfigEntry) -> None:
+    await setup(hass, entry)
+    router.in_use = True
+    await poll(hass, router)
+    assert router.logins > 1
+    assert hass.states.get(GUEST).state == "off"
+    with pytest.raises(HomeAssistantError, match="someone else is logged in"):
+        await switch(hass, "turn_on")
+    assert hass.states.get(GUEST).state == "off"
+    router.in_use = False
+    await switch(hass, "turn_on")
+    assert hass.states.get(GUEST).state == "on"
+
+
+async def test_without_polling(hass: HomeAssistant, router: FakeRouter, entry: MockConfigEntry) -> None:
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, options={"networks": ["AP3"], "poll_interval": 0})
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(GUEST).state == "off"  # read once at the start
+    await poll(hass, router)
+    assert router.logins == 1
+
+    router.down = True
+    with pytest.raises(HomeAssistantError):
+        await switch(hass, "turn_on")
+    assert hass.states.get(GUEST).state == "off"  # not stuck as unavailable
+    router.down = False
+    await switch(hass, "turn_on")
+    assert hass.states.get(GUEST).state == "on"
+
+
 async def test_unselected_network_is_refused(
     hass: HomeAssistant, router: FakeRouter, entry: MockConfigEntry
 ) -> None:
@@ -131,11 +163,11 @@ async def test_polling(hass: HomeAssistant, router: FakeRouter, entry: MockConfi
     await poll(hass, router)
     assert hass.states.get(GUEST).state == "on"
 
-    router.broken_page = True
+    router.down = True
     await poll(hass, router)
     assert hass.states.get(GUEST).state == "unavailable"
 
-    router.broken_page = False
+    router.down = False
     router.ap("AP3")["ESSID"] = "Visitors"  # the entity stays the same
     await poll(hass, router)
     assert hass.states.get(GUEST).name == "ZTE F8748Q Visitors 2.4 GHz (AP3)"
@@ -171,9 +203,10 @@ async def test_options(hass: HomeAssistant, router: FakeRouter, entry: MockConfi
     options = hass.config_entries.options
     result = await options.async_init(entry.entry_id)
     assert next(iter(result["data_schema"].schema)).default() == ["AP3"]
-    result = await options.async_configure(result["flow_id"], {"networks": []})
+    result = await options.async_configure(result["flow_id"], {"networks": [], "poll_interval": 5.0})
     assert result["errors"] == {"base": "no_networks"}
-    result = await options.async_configure(result["flow_id"], {"networks": ["AP6"]})
+    result = await options.async_configure(result["flow_id"], {"networks": ["AP6"], "poll_interval": 5.0})
+    assert entry.options == {"networks": ["AP6"], "poll_interval": 5}
     await hass.async_block_till_done()
     assert hass.states.async_entity_ids("switch") == ["switch.zte_f8748q_cafe_5_ghz_ap6"]
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
@@ -181,7 +214,7 @@ async def test_options(hass: HomeAssistant, router: FakeRouter, entry: MockConfi
 
 
 async def test_unreachable_at_start(hass: HomeAssistant, router: FakeRouter, entry: MockConfigEntry) -> None:
-    router.broken_page = True
+    router.in_use = True
     await setup(hass, entry)
     assert entry.state is ConfigEntryState.SETUP_RETRY
     result = await hass.config_entries.options.async_init(entry.entry_id)

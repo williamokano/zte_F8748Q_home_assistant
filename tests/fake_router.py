@@ -52,7 +52,8 @@ class FakeRouter:
         self.locked = 0
         self.ignore_writes = False
         self.fail_reads_after_write = False
-        self.broken_page = False  # login works, but pages have no token
+        self.in_use = False  # by another device: login works, but pages are refused
+        self.down = False
         self.lose_session_at: list[int] = []  # numbers of page requests at which another login happens
         self.pages = 0
         self.logged_in = False
@@ -69,6 +70,8 @@ class FakeRouter:
         body = await request.text()
         form = {k: v[0] for k, v in parse_qs(body, keep_blank_values=True).items()}
         post = request.method == "POST"
+        if self.down:
+            return web.Response(status=500)
         if kind is None:
             pem = self.key.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
             text = pem.decode().strip().replace("\n", "\\n")
@@ -97,7 +100,7 @@ class FakeRouter:
             self.pages += 1
             if self.pages in self.lose_session_at:
                 self.logged_in = False
-        if not self.logged_in or (self.broken_page and kind == "menuView"):
+        if not self.logged_in or (self.in_use and kind == "menuView"):
             return web.Response(text="<html><title>404 Not Found</title><br></html>")
         if kind == "menuView":
             token = "".join(f"\\x{b:02x}" for b in TOKEN.encode())

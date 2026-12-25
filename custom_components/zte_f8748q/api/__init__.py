@@ -11,6 +11,7 @@ from .models import (
     Network,
     RouterError,
     RouterLocked,
+    SessionLost,
     Snapshot,
 )
 
@@ -22,5 +23,6 @@ __all__ = [
     "Network",
     "RouterError",
     "RouterLocked",
+    "SessionLost",
     "Snapshot",
 ]

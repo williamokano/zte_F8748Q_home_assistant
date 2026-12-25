@@ -1,9 +1,10 @@
 """Constants."""
 
-from datetime import timedelta
-
 DOMAIN = "zte_f8748q"
 CONF_NETWORKS = "networks"
 
-# Every refresh logs in, which ends any open session in the router's web pages.
-UPDATE_INTERVAL = timedelta(minutes=5)
+# In minutes, 0 is off. Every refresh logs in, which gets in the way of others who
+# use the router, and usually only Home Assistant switches these networks.
+CONF_POLL_INTERVAL = "poll_interval"
+DEFAULT_POLL_INTERVAL = 30
+MAX_POLL_INTERVAL = 24 * 60

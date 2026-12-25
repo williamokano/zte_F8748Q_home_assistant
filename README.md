@@ -52,16 +52,17 @@ on again from there.
 
 ## Good to know
 
-- **Every login ends any open session in the router's web page.** Home Assistant logs in
-  every 5 minutes and for every switch. While you work in the web page, open the
-  integration's menu, choose **System options** and turn off **Enable polling for changes**.
-  You can still refresh with the action `homeassistant.update_entity`.
+- **The router serves only one user at a time.** While someone is logged in to its web page
+  from another device, Home Assistant gets no access. Its switches then keep the last known
+  state, and switching fails with a message. Log out of the web page when you are done.
+  From the same device, a new login ends the older session instead.
+- Home Assistant reads the router when it starts, after every switch, and every 30 minutes to
+  find changes made elsewhere. Change the interval with **Configure**, or set it to `0` to turn it
+  off. To read it at any other time, use the action `homeassistant.update_entity`.
+- Without the regular reading, the switches show the last known state, even if the router can't be reached.
 - Switching takes a few seconds, because the result is read back from the router.
 - After a refused login, Home Assistant stops trying and asks for the password, because
   the router locks after repeated failures.
-- Any other login to the router, such as from a browser or another tool, ends Home Assistant's
-  session. It then starts over, up to 3 times. If that fails too, the switches are unavailable
-  until the next refresh.
 
 ## Guest WiFi
 

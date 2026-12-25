@@ -99,8 +99,8 @@ async def test_locked_router(client: Client, router: FakeRouter) -> None:
 
 
 async def test_logout_after_error(client: Client, router: FakeRouter) -> None:
-    router.broken_page = True
-    with pytest.raises(RouterError, match="ended the session"):
+    router.in_use = True
+    with pytest.raises(RouterError, match="someone else"):
         await client.fetch()
     assert not router.logged_in
 
@@ -121,8 +121,8 @@ async def test_fetch_after_two_lost_sessions(client: Client, router: FakeRouter)
 
 
 async def test_gives_up_after_three_lost_sessions(client: Client, router: FakeRouter) -> None:
-    router.broken_page = True
-    with pytest.raises(RouterError, match="ended the session"):
+    router.in_use = True
+    with pytest.raises(RouterError, match="someone else"):
         await client.fetch()
     assert router.logins == 3
 

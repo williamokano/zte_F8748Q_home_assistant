@@ -14,6 +14,9 @@ from homeassistant.config_entries import (
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -24,7 +27,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .api import CannotConnect, LoginRejected, Network, RouterError, RouterLocked, Snapshot
-from .const import CONF_NETWORKS, DOMAIN
+from .const import CONF_NETWORKS, CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL, DOMAIN, MAX_POLL_INTERVAL
 from .coordinator import ZteConfigEntry
 from .session import create_client, create_http_session
 from .switch import describe
@@ -32,6 +35,11 @@ from .switch import describe
 _LOGGER = logging.getLogger(__name__)
 
 _PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+_MINUTES = NumberSelector(
+    NumberSelectorConfig(
+        min=0, max=MAX_POLL_INTERVAL, step=1, unit_of_measurement="min", mode=NumberSelectorMode.BOX
+    )
+)
 
 
 def _login_schema(username: str) -> dict[vol.Marker, Any]:
@@ -143,7 +151,7 @@ class ZteConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class ZteOptionsFlow(OptionsFlowWithReload):
-    """Changes which networks Home Assistant may switch."""
+    """Changes which networks Home Assistant may switch, and how often it reads them."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Show the networks from the last refresh, which saves a login."""
@@ -153,7 +161,12 @@ class ZteOptionsFlow(OptionsFlowWithReload):
         errors: dict[str, str] = {}
         if user_input is not None:
             if user_input[CONF_NETWORKS]:
-                return self.async_create_entry(data=user_input)
+                minutes = int(user_input[CONF_POLL_INTERVAL])  # the form returns a float
+                return self.async_create_entry(data={**user_input, CONF_POLL_INTERVAL: minutes})
             errors["base"] = "no_networks"
-        schema = _networks_schema(entry.runtime_data.data.networks, entry.options[CONF_NETWORKS])
+        current = {**entry.options, **(user_input or {})}
+        interval = current.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)
+        schema = _networks_schema(entry.runtime_data.data.networks, current[CONF_NETWORKS]).extend(
+            {vol.Required(CONF_POLL_INTERVAL, default=interval): _MINUTES}
+        )
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

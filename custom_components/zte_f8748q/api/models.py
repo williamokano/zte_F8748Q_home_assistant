@@ -12,7 +12,11 @@ class CannotConnect(RouterError):
 
 
 class SessionLost(RouterError):
-    """The router ended the session, which any other login causes."""
+    """The router serves no pages to this session, because of another login.
+
+    A login from the same address ends the older session. While another address is
+    logged in, the router accepts the login, but only serves that other session.
+    """
 
 
 class LoginRejected(RouterError):

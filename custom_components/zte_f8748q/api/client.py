@@ -238,7 +238,7 @@ class _Session:
         """Open a page, so that the router serves its data, and return its token."""
         page = await self._get("menuView", view, [("Menu3Location", "0")])
         if (match := _TOKEN.search(page)) is None:
-            raise SessionLost("the router ended the session, probably because of another login")
+            raise SessionLost("the router gave no access, probably because someone else is logged in")
         return bytes.fromhex(match[1].replace("\\x", "")).decode()
 
     async def _read(self, tag: str) -> Objects:

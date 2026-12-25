@@ -1,14 +1,15 @@
 """Refreshing the state, and the only path for changes."""
 
 import logging
+from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import Client, LoginRejected, RouterError, RouterLocked, Snapshot
-from .const import CONF_NETWORKS, DOMAIN, UPDATE_INTERVAL
+from .api import Client, LoginRejected, RouterError, RouterLocked, SessionLost, Snapshot
+from .const import CONF_NETWORKS, CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -21,7 +22,14 @@ class ZteCoordinator(DataUpdateCoordinator[Snapshot]):
     config_entry: ZteConfigEntry
 
     def __init__(self, hass: HomeAssistant, entry: ZteConfigEntry, client: Client) -> None:
-        super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=UPDATE_INTERVAL)
+        minutes = entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=DOMAIN,
+            update_interval=timedelta(minutes=minutes) if minutes else None,
+        )
         self._client = client
         self.managed: frozenset[str] = frozenset(entry.options[CONF_NETWORKS])
 
@@ -33,6 +41,12 @@ class ZteCoordinator(DataUpdateCoordinator[Snapshot]):
             raise ConfigEntryAuthFailed(str(err)) from err
         except RouterLocked as err:
             raise UpdateFailed(str(err), retry_after=err.seconds) from err
+        except SessionLost as err:
+            # Someone else is using the router, which says nothing about the networks.
+            if self.data is None:
+                raise UpdateFailed(str(err)) from err
+            _LOGGER.info("Keeping the last known state: %s", err)
+            return self.data
         except RouterError as err:
             raise UpdateFailed(str(err)) from err
 
@@ -47,6 +61,11 @@ class ZteCoordinator(DataUpdateCoordinator[Snapshot]):
             raise HomeAssistantError(f"The router refused the login: {err}") from err
         except RouterLocked as err:
             raise HomeAssistantError(f"Could not switch {slot}: {err}") from err
+        except SessionLost as err:
+            raise HomeAssistantError(
+                f"Could not switch {slot}: someone else is logged in to the router, such as in its web page. "
+                "Log out there and try again"
+            ) from err
         except RouterError as err:
             # The change may have been made, so find out.
             await self.async_request_refresh()
