@@ -1,0 +1,58 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to the router",
+        "description": "Use the login of the router's web page. Every time Home Assistant logs in, the router ends any open session in its web page.",
+        "data": {
+          "host": "Address",
+          "username": "User name",
+          "password": "Password"
+        }
+      },
+      "networks": {
+        "title": "Choose the networks",
+        "description": "Home Assistant can only turn the networks you select here on and off. Leave out the ones you depend on. Networks controlled by band steering or MLO are not listed.",
+        "data": {
+          "networks": "Networks"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Log in again",
+        "description": "The router refused the login. Home Assistant won't try again until you enter it here, because the router locks after repeated failures.",
+        "data": {
+          "username": "User name",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Can't reach the router. Check the address.",
+      "invalid_auth": "The router refused the user name or password. It locks after repeated failures.",
+      "locked": "The router refuses logins for now, after too many failed ones. Wait a few minutes.",
+      "no_networks": "Select at least one network.",
+      "unexpected_answer": "The router gave an unexpected answer. It may be another model or firmware. The log has details."
+    },
+    "abort": {
+      "already_configured": "This router is already set up.",
+      "reauth_successful": "The login was updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Choose the networks",
+        "description": "Home Assistant can only turn the networks you select here on and off. The switches of the others are removed.",
+        "data": {
+          "networks": "Networks"
+        }
+      }
+    },
+    "error": {
+      "no_networks": "Select at least one network."
+    },
+    "abort": {
+      "not_loaded": "The router isn't connected. Try again when it is."
+    }
+  }
+}
